@@ -1,0 +1,41 @@
+name: Docs PR cleanup
+
+# Removes a PR's docs preview when the PR closes. Runs the delete action from the
+# base branch and never checks out the PR's code.
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+# Same group as docs.yml's pull request runs: closing a PR cancels a preview still
+# being built or uploaded, then deletes it.
+concurrency:
+  group: docs-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  delete:
+    name: Delete preview
+    # Fork PRs never get a preview (or the secrets to delete one).
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write # the preview comment
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          path: _doc-builder
+          sparse-checkout: actions
+          persist-credentials: false
+
+      - uses: ./_doc-builder/actions/delete
+        with:
+          project: doc-builder
+          r2_access_key_id: ${{ secrets.DOC_BUILDER_R2_ACCESS_KEY_ID }}
+          r2_secret_access_key: ${{ secrets.DOC_BUILDER_R2_SECRET_ACCESS_KEY }}
+          cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

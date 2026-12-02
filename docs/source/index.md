@@ -27,7 +27,7 @@ Pages have stable URLs: `/<project>/<version>/<guide|reference>/<page>/`. A few 
 flowchart LR
   src["docs/source/*.md<br/>+ docstrings"] --> build["doc-builder build --html"]
   build --> site["static site<br/>(one project, one version)"]
-  site -- "publish_docs.yml" --> r2[("Cloudflare R2")]
+  site -- "actions/publish" --> r2[("Cloudflare R2")]
   r2 --> worker["Cloudflare Worker"]
   worker --> reader(("reader"))
 ```

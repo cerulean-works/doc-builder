@@ -1,15 +1,14 @@
 # Publishing a project
 
-A project publishes its docs by calling doc-builder's reusable GitHub workflows from four small workflow files of its own. This page sets them up for a project called `flock`; replace `flock` with your project's name, which becomes the first segment of every URL.
+A project publishes its docs with doc-builder's GitHub actions, called from two small workflow files of its own. This page sets them up for a project called `flock`. Replace `flock` with your project's name, which becomes the first segment of every URL.
 
 | When | What runs | Result |
 |---|---|---|
-| Push to `main` or a tag | build, then publish to production | `docs.cerulean.works/flock/<main or tag>/` |
-| A pull request is opened or updated | build only, without secrets | a `docs-build` artifact |
-| That PR build succeeds | publish to preview | `docs-preview.cerulean.works/flock/pr_<N>/` and a comment on the PR |
+| Push to `main` or a tag, or a manual run | build, then publish to production | `docs.cerulean.works/flock/<main or tag>/` |
+| A pull request is opened or updated | build, then publish to preview (skipped for fork PRs) | `docs-preview.cerulean.works/flock/pr_<N>/` and a comment on the PR |
 | The PR is closed or merged | delete the preview | preview removed, comment updated |
 
-Previews also expire 30 days after their last push.
+Each of these runs as one job, so it adds one check to the commit or PR. Previews also expire 30 days after their last push.
 
 > [!NOTE]
 > The organization-wide Cloudflare setup (buckets, Worker, domains) is done once for all projects. See [Deploying doc-builder](deploying).
@@ -27,9 +26,9 @@ Previews also expire 30 days after their last push.
    | `DOC_BUILDER_R2_SECRET_ACCESS_KEY` | its secret |
    | `CLOUDFLARE_ACCOUNT_ID` | the Cloudflare account ID |
 
-   The build workflow never sees them, only the publish and delete workflows do.
+   Only the publish and delete steps get them, and pull requests from forks never do.
 
-## Releases and `main`
+## Build and publish
 
 `.github/workflows/docs.yml`:
 
@@ -40,145 +39,112 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+  pull_request:
   # Run by hand on main, or on a tag to rebuild that version.
   workflow_dispatch:
 
 permissions: {}
 
-# One run per ref at a time, in push order, so an older build never publishes over a newer one.
+# Pull requests: the newest push wins, and docs-cleanup.yml shares the group.
+# Everything else: one run per ref at a time, in push order, so an older build never
+# publishes over a newer one.
 concurrency:
-  group: docs-${{ github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('docs-pr-{0}', github.event.pull_request.number) || format('docs-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
-    uses: cerulean-works/doc-builder/.github/workflows/build_docs.yml@main
+  docs:
+    name: Build and publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     permissions:
       contents: read
-    with:
-      project: flock
-      # package_path: "flock[docs]"   # what to pip install (default: the repo root)
-      # not_python_module: true       # docs without autodoc
-      # mock_deps: torch,triton       # heavy imports to mock during autodoc
+      pull-requests: write # the preview comment
+    steps:
+      - id: build
+        uses: cerulean-works/doc-builder/actions/build@main
+        with:
+          project: flock
+          # package_path: "flock[docs]"   # what to pip install (default: the repo root)
+          # not_python_module: true       # docs without autodoc
+          # mock_deps: torch,triton       # heavy imports to mock during autodoc
 
-  publish:
-    needs: build
-    uses: cerulean-works/doc-builder/.github/workflows/publish_docs.yml@main
-    # GitHub checks these against the preview jobs of publish_docs.yml even when they are skipped.
-    # The production upload itself runs with no permissions.
-    permissions:
-      actions: read
-      pull-requests: write
-    with:
-      project: flock
-      environment: production
-    secrets:
-      r2_access_key_id: ${{ secrets.DOC_BUILDER_R2_ACCESS_KEY_ID }}
-      r2_secret_access_key: ${{ secrets.DOC_BUILDER_R2_SECRET_ACCESS_KEY }}
-      cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # Pull requests from forks get no secrets, so they build without a preview.
+      - if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: cerulean-works/doc-builder/actions/publish@main
+        with:
+          project: flock
+          version: ${{ steps.build.outputs.version }}
+          r2_access_key_id: ${{ secrets.DOC_BUILDER_R2_ACCESS_KEY_ID }}
+          r2_secret_access_key: ${{ secrets.DOC_BUILDER_R2_SECRET_ACCESS_KEY }}
+          cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 ```
+
+The publish action picks the destination from the event: production for pushes, tags and manual runs, preview (`pr_<N>`) for pull requests. On a preview it also creates or updates a single comment on the PR with the link.
 
 To rebuild a version without pushing, for example to pick up a doc-builder fix, run the **Docs** workflow from the Actions tab: on `main`, or on a tag to rebuild that tag.
 
 Tags become versions as they are named (`v1.2.0` → `/flock/v1.2.0/`). Once a project has a stable tag, the highest one becomes the default version that `/flock` opens. Prereleases such as `v2.0.0rc1` are listed but never become the default.
 
 > [!TIP]
-> Pin `@main`, or a commit SHA for reproducible builds. The ref you pin also selects the doc-builder code and UI that build your docs.
+> Pin `@main`, or a commit SHA for reproducible builds. Pin the same ref on every action. The ref you pin also selects the doc-builder code and UI that build your docs.
 
-## Pull request previews
+## Cleaning up previews
 
-Previews use three workflows. Building the PR's code and publishing it happen in separate workflows, so code from a fork never runs where the secrets are.
-
-`.github/workflows/docs-pr.yml` builds the PR, without secrets:
-
-```yaml
-name: Docs PR build
-
-on:
-  pull_request:
-
-permissions: {}
-
-concurrency:
-  group: docs-pr-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
-jobs:
-  build:
-    uses: cerulean-works/doc-builder/.github/workflows/build_docs.yml@main
-    permissions:
-      contents: read
-    with:
-      project: flock
-```
-
-`.github/workflows/docs-pr-publish.yml` publishes the preview once that build succeeds. The name under `workflows:` must match the build workflow's `name:`.
-
-```yaml
-name: Docs PR publish
-
-on:
-  workflow_run:
-    workflows: ["Docs PR build"]
-    types: [completed]
-
-permissions: {}
-
-jobs:
-  publish:
-    uses: cerulean-works/doc-builder/.github/workflows/publish_docs.yml@main
-    permissions:
-      actions: read          # download the PR build's artifact
-      pull-requests: write   # verify the PR and post the preview comment
-    with:
-      project: flock
-      environment: preview
-    secrets:
-      r2_access_key_id: ${{ secrets.DOC_BUILDER_R2_ACCESS_KEY_ID }}
-      r2_secret_access_key: ${{ secrets.DOC_BUILDER_R2_SECRET_ACCESS_KEY }}
-      cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-```
-
-`.github/workflows/docs-pr-delete.yml` removes the preview when the PR closes. It never checks out code:
+`.github/workflows/docs-cleanup.yml` removes the preview when the PR closes. It never checks out code:
 
 ```yaml
 name: Docs PR cleanup
 
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
 
 permissions: {}
 
+# Same group as docs.yml's pull request runs: closing a PR cancels a preview still
+# being built or uploaded, then deletes it.
+concurrency:
+  group: docs-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   delete:
-    uses: cerulean-works/doc-builder/.github/workflows/delete_pr_docs.yml@main
+    name: Delete preview
+    # Fork PRs never get a preview.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
-      pull-requests: write
-    with:
-      project: flock
-      pr_number: ${{ github.event.pull_request.number }}
-    secrets:
-      r2_access_key_id: ${{ secrets.DOC_BUILDER_R2_ACCESS_KEY_ID }}
-      r2_secret_access_key: ${{ secrets.DOC_BUILDER_R2_SECRET_ACCESS_KEY }}
-      cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      pull-requests: write # the preview comment
+    steps:
+      - uses: cerulean-works/doc-builder/actions/delete@main
+        with:
+          project: flock
+          r2_access_key_id: ${{ secrets.DOC_BUILDER_R2_ACCESS_KEY_ID }}
+          r2_secret_access_key: ${{ secrets.DOC_BUILDER_R2_SECRET_ACCESS_KEY }}
+          cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 ```
 
 ## How previews stay safe
 
-The PR build runs code from the PR, which may come from a fork, so publishing treats its output as untrusted:
+A preview is built from the PR's code, so publishing treats the build as untrusted:
 
-- The PR number and commit stored in the artifact must be well-formed. They must also match an **open** PR whose head is exactly the commit that was built.
-- The project name always comes from your workflow file, never from the artifact.
+- Only pull requests from branches of the repository itself publish a preview. Their authors can already push workflows, so running the build and the upload in one job gives them nothing new. Pull requests from forks get no secrets and only build.
+- The project name and version always come from your workflow file, never from the build, and a build containing symlinks is refused.
 - Previews are served from a separate domain, so a PR's JavaScript can never run on the production docs.
 - Search engines are told not to index previews.
 
+### Previews for fork PRs
+
+If your project takes many PRs from forks and wants previews for them, use the [reusable workflows](workflows#reusable-workflows) instead. They build the PR without secrets in one workflow and publish it from a second, `workflow_run`, workflow that checks the build against the PR before uploading it. That costs about five jobs per push instead of one.
+
 ## Customizing the build
 
-[`build_docs.yml`](workflows#build-docs) also accepts:
+The [build action](workflows#build) also accepts:
 - `path_to_docs`, if your docs aren't in `docs/source`
 - `python_version`
 - `pre_command`, a shell command run before the build, for example to generate files
 - `version`, to override the version name
 
-If you pass `version` on push, pass the same value to `publish_docs.yml`. All inputs are listed in [Reusable workflows](workflows).
+Pass the build's `version` output to the publish action, as above, so the two always agree. All inputs are listed in [Actions and workflows](workflows).

@@ -6,9 +6,9 @@ This page is the specification the three parts of doc-builder are built and test
 
 ```mermaid
 flowchart TB
-  repo["project repo"] -- "build_docs.yml (no secrets)" --> build["doc-builder build --html"]
-  build --> artifact[("artifact")]
-  artifact -- "publish_docs.yml (R2 secrets)" --> r2[("R2: cerulean-docs | cerulean-docs-preview")]
+  repo["project repo"] -- "actions/build (no secrets)" --> build["doc-builder build --html"]
+  build --> site[("build_dir/")]
+  site -- "actions/publish (R2 secrets)" --> r2[("R2: cerulean-docs | cerulean-docs-preview")]
   r2 --> worker["Worker: docs.cerulean.works | docs-preview.cerulean.works"]
 ```
 
@@ -18,7 +18,7 @@ The repo has three parts, and the contracts below define how they fit together:
 |---|---|
 | `src/doc_builder/` | Python CLI: converts Markdown and docstrings to MDX, then stages them into the kit |
 | `kit/` | SvelteKit app: renders every page as a complete HTML document, plus the Pagefind search index |
-| `worker/` + `.github/workflows/` | Serving, routing, version manifests, and the CI that builds and publishes |
+| `worker/` + `actions/` + `.github/workflows/` | Serving, routing, version manifests, and the CI that builds and publishes |
 
 [`docs/fixtures/`](https://github.com/cerulean-works/doc-builder/tree/main/docs/fixtures) holds a small golden example of each handoff:
 - `source/`: an input docs folder in the C4 toctree format

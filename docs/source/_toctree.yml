@@ -47,7 +47,7 @@ reference:
       - local: cli
         title: Command line
       - local: workflows
-        title: Reusable workflows
+        title: Actions and workflows
   - title: Hosting
     sections:
       - local: worker

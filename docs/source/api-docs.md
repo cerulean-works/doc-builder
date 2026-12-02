@@ -65,7 +65,7 @@ The package is imported to read its docstrings. If it imports something heavy at
 doc-builder build flock docs/source --mock_deps torch,triton --html
 ```
 
-Mocked modules import cleanly, can be subclassed and used as decorators, and show up in signatures under their real names. A package that is actually installed is never mocked. In CI, pass the same list as the `mock_deps` input of [`build_docs.yml`](workflows#build-docs).
+Mocked modules import cleanly, can be subclassed and used as decorators, and show up in signatures under their real names. A package that is actually installed is never mocked. In CI, pass the same list as the `mock_deps` input of [build action](workflows#build).
 
 ## Docs without a package
 

@@ -132,7 +132,7 @@ Changes to `src/`, `kit/` and the workflows affect every project at once and can
 
 doc-builder isn't published to PyPI. A release is a git tag such as `v1.4.0`:
 - Pushing the tag publishes this version of the docs at `/doc-builder/v1.4.0/`.
-- Projects that want reproducible builds pin it: `uses: cerulean-works/doc-builder/.github/workflows/build_docs.yml@v1.4.0`. Their builds then only change when they move the pin.
+- Projects that want reproducible builds pin it: `uses: cerulean-works/doc-builder/actions/build@v1.4.0`, and the same on `publish` and `delete`. Their builds then only change when they move the pin.
 
 ## Undoing a bad change
 
@@ -161,8 +161,8 @@ The bucket names and domains appear in several places. To change one, change all
 
 | Name | Where |
 |---|---|
-| `cerulean-docs`, `cerulean-docs-preview` | `worker/wrangler.jsonc`, `publish_docs.yml`, `delete_pr_docs.yml` |
-| `docs.cerulean.works` | `worker/wrangler.jsonc`, the `site_url` defaults of `build_docs.yml` and `publish_docs.yml`, `DEFAULT_SITE_URL` in `src/doc_builder/utils.py` |
-| `docs-preview.cerulean.works` | `worker/wrangler.jsonc`, the `preview_site_url` defaults of `build_docs.yml` and `publish_docs.yml` |
+| `cerulean-docs`, `cerulean-docs-preview` | `worker/wrangler.jsonc`, `actions/publish/action.yml`, `actions/delete/action.yml` |
+| `docs.cerulean.works` | `worker/wrangler.jsonc`, the `site_url` defaults of the build and publish actions and of `build_docs.yml` and `publish_docs.yml`, `DEFAULT_SITE_URL` in `src/doc_builder/utils.py` |
+| `docs-preview.cerulean.works` | `worker/wrangler.jsonc`, the `preview_site_url` defaults of the build and publish actions and of `build_docs.yml` and `publish_docs.yml` |
 
 Also update these docs and `worker/README.md`. Moving to a new bucket doesn't copy anything: every project then has to publish again.

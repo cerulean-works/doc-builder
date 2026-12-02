@@ -69,4 +69,5 @@ pnpm run dev            # http://localhost:8787/
 | `test.yml` | Python tests, the end-to-end build of `docs/source/`, Worker tests |
 | `quality.yml` | `ruff` |
 | `lint-svelte-kit.yml` | kit checks |
-| `docs.yml`, `docs-pr*.yml` | build and publish these docs, using the same reusable workflows as every other project |
+| `docs.yml`, `docs-cleanup.yml` | build, publish and clean up these docs and their PR previews, with the actions in `actions/` at the same commit, as every other project uses them |
+| `build_docs.yml`, `publish_docs.yml`, `delete_pr_docs.yml` | reusable workflows wrapping those actions, for projects that need fork PR previews (see [Actions and workflows](workflows#reusable-workflows)) |
