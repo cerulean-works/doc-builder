@@ -24,7 +24,7 @@ Before writing anything:
    If the project has none yet, see [New projects](#new-projects) at the end.
 2. **Read `_toctree.yml`** to learn the existing sections and groups, and where your page fits.
 3. **Read `_config.py`** if it exists, for the project's title and repository.
-4. **Find the project name.** It is the `project:` input in the workflow that calls `build_docs.yml`, under `.github/workflows/`. You need it for the build commands. It is often, but not always, the folder name.
+4. **Find the project name.** It is the `project:` input in the workflow that uses doc-builder's build action (`actions/build`) or `build_docs.yml`, under `.github/workflows/`. You need it for the build commands. It is often, but not always, the folder name.
 5. **Read two or three neighbouring pages.** Match their structure, their running example and how they name things.
 6. **Read the code you are documenting.** Every function name, flag, default value and behaviour you write down must come from the source or from running it, never from memory or from what seems likely. If you can't verify a claim, leave it out or ask.
 

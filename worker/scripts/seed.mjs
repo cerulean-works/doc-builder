@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Uploads one built version directory into the local R2 state that
 // `wrangler dev` reads (.wrangler/state/v3), in the same order as
-// publish_docs.yml: assets, then HTML, then `_project.json` (prod only), then
+// actions/publish: assets, then HTML, then `_project.json` (prod only), then
 // the `<p>/_versions/<v>` marker with customMetadata {commit, built_at}.
 //
 //   pnpm run seed <dir> --project <p> --version <v> [--env preview] [--commit <sha>]
@@ -63,7 +63,7 @@ const project = values.project;
 const version = values.version;
 const preview = values.env === "preview";
 
-// Mirrors publish_docs.yml. Preview never uploads _project.json.
+// Mirrors actions/publish. Preview never uploads _project.json.
 const uploadable = files.filter((f) => !(preview && f === "_project.json"));
 const assets = uploadable.filter((f) => !f.endsWith(".html"));
 const html = uploadable.filter((f) => f.endsWith(".html"));

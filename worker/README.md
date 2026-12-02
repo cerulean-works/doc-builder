@@ -26,7 +26,7 @@ pnpm run deploy:preview    # wrangler deploy --env preview
    ```
 
 2. Seed it into the local R2 state that `wrangler dev` reads
-   (`worker/.wrangler/state/v3`). The order matches `publish_docs.yml`:
+   (`worker/.wrangler/state/v3`). The order matches the publish action (`actions/publish/action.yml`):
    assets, HTML, `_project.json` (production only), then the
    `<p>/_versions/<v>` marker. Re-seeding a version removes files that are no
    longer in the build.

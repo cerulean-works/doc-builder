@@ -1,0 +1,253 @@
+name: Publish docs
+description: >-
+  Uploads a build from the build action to R2 through the S3 API: to production
+  (cerulean-docs) on pushes, tags and manual runs, or to preview (cerulean-docs-preview)
+  on pull requests, where it also comments on the PR with the preview link. Never runs
+  code from the build. See docs/source/publishing.md.
+
+# Upload order (C2): assets, then HTML, then <p>/_project.json (production only), then the
+# <p>/_versions/<v> marker, then a delete of stale keys limited to <p>/<v>/. The marker is
+# what makes a version visible.
+#
+# Run one publish per (project, version) at a time: give the calling job a concurrency group,
+# as docs/source/publishing.md shows.
+
+inputs:
+  project:
+    required: true
+    description: "Project name. Must match the build's."
+  environment:
+    default: ""
+    description: "production | preview. Default: preview on pull requests, else production."
+  version:
+    default: ""
+    description: "Production only. Default: the tag on tag pushes, else main. Pass the build action's `version` output."
+  build_dir:
+    default: build_dir
+    description: "Folder holding <project>/<version>/: the build action's `build_dir` output."
+  pr_number:
+    default: ""
+    description: "Preview only. Default: the pull request that triggered the run."
+  commit:
+    default: ""
+    description: "Commit recorded on the version marker. Default: the PR head on pull requests, else the triggering commit."
+  site_url:
+    default: "https://docs.cerulean.works"
+    description: "Used in the run summary."
+  preview_site_url:
+    default: "https://docs-preview.cerulean.works"
+    description: "Used in the PR comment."
+  r2_access_key_id:
+    required: true
+    description: "R2 API token access key: secrets.DOC_BUILDER_R2_ACCESS_KEY_ID."
+  r2_secret_access_key:
+    required: true
+    description: "Its secret: secrets.DOC_BUILDER_R2_SECRET_ACCESS_KEY."
+  cloudflare_account_id:
+    required: true
+    description: "secrets.CLOUDFLARE_ACCOUNT_ID."
+  github_token:
+    default: ${{ github.token }}
+    description: "Token used to comment on the PR (needs pull-requests: write)."
+
+outputs:
+  url:
+    description: "Where the version is published."
+    value: ${{ steps.ctx.outputs.url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve publish parameters
+      id: ctx
+      shell: bash
+      env:
+        PROJECT: ${{ inputs.project }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_PR_NUMBER: ${{ inputs.pr_number }}
+        INPUT_COMMIT: ${{ inputs.commit }}
+        EVENT_NAME: ${{ github.event_name }}
+        EVENT_PR_NUMBER: ${{ github.event.pull_request.number }}
+        EVENT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        REF_TYPE: ${{ github.ref_type }}
+        REF_NAME: ${{ github.ref_name }}
+        SITE_URL: ${{ inputs.site_url }}
+        PREVIEW_SITE_URL: ${{ inputs.preview_site_url }}
+      run: |
+        set -euo pipefail
+        is_pr_event=false
+        if [[ "$EVENT_NAME" == pull_request || "$EVENT_NAME" == pull_request_target ]]; then is_pr_event=true; fi
+        if [ -z "$ENVIRONMENT" ]; then
+          if $is_pr_event; then ENVIRONMENT=preview; else ENVIRONMENT=production; fi
+        fi
+        [[ "$PROJECT" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || { echo "::error::invalid project '$PROJECT'"; exit 1; }
+
+        if [ "$ENVIRONMENT" == production ]; then
+          bucket=cerulean-docs
+          if [ -n "$INPUT_VERSION" ]; then version="$INPUT_VERSION"
+          elif [ "$REF_TYPE" == tag ]; then version="$REF_NAME"
+          else version=main; fi
+          commit="${INPUT_COMMIT:-$GITHUB_SHA}"
+          pr_number=""
+          url="$SITE_URL/$PROJECT/$version/"
+        elif [ "$ENVIRONMENT" == preview ]; then
+          bucket=cerulean-docs-preview
+          pr_number="${INPUT_PR_NUMBER:-$EVENT_PR_NUMBER}"
+          [[ "$pr_number" =~ ^[1-9][0-9]{0,9}$ ]] || { echo "::error::invalid pr_number '$pr_number'"; exit 1; }
+          version="pr_$pr_number"
+          if [ -n "$INPUT_VERSION" ] && [ "$INPUT_VERSION" != "$version" ]; then
+            echo "::error::a preview is always published as $version"; exit 1
+          fi
+          commit="${INPUT_COMMIT:-$EVENT_PR_HEAD_SHA}"
+          url="$PREVIEW_SITE_URL/$PROJECT/$version/"
+        else
+          echo "::error::environment must be production or preview"; exit 1
+        fi
+        [[ "$version" =~ ^[A-Za-z0-9][A-Za-z0-9_.+-]*$ && "$version" != latest ]] || { echo "::error::invalid version '$version'"; exit 1; }
+        [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::invalid commit '$commit'"; exit 1; }
+
+        {
+          echo "environment=$ENVIRONMENT"
+          echo "bucket=$bucket"
+          echo "version=$version"
+          echo "commit=$commit"
+          echo "pr_number=$pr_number"
+          echo "url=$url"
+        } >> "$GITHUB_OUTPUT"
+        echo "Publishing $PROJECT@$version to $bucket"
+
+    - name: Upload to production
+      if: steps.ctx.outputs.environment == 'production'
+      shell: bash
+      env:
+        AWS_ACCESS_KEY_ID: ${{ inputs.r2_access_key_id }}
+        AWS_SECRET_ACCESS_KEY: ${{ inputs.r2_secret_access_key }}
+        ACCOUNT_ID: ${{ inputs.cloudflare_account_id }}
+        AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED
+        AWS_RESPONSE_CHECKSUM_VALIDATION: WHEN_REQUIRED
+        AWS_EC2_METADATA_DISABLED: "true"
+        BUCKET: ${{ steps.ctx.outputs.bucket }}
+        PROJECT: ${{ inputs.project }}
+        VERSION: ${{ steps.ctx.outputs.version }}
+        COMMIT: ${{ steps.ctx.outputs.commit }}
+        SRC_ROOT: ${{ inputs.build_dir }}
+        URL: ${{ steps.ctx.outputs.url }}
+      run: |
+        set -euo pipefail
+        src="$SRC_ROOT/$PROJECT/$VERSION"
+        test -d "$src" || { echo "::error::$SRC_ROOT has no $PROJECT/$VERSION/"; exit 1; }
+        r2() { aws --endpoint-url "https://$ACCOUNT_ID.r2.cloudflarestorage.com" --region auto "$@"; }
+        dest="s3://$BUCKET/$PROJECT/$VERSION/"
+
+        echo "::group::1. Assets (_app/, pagefind/, everything but HTML)"
+        r2 s3 sync "$src/" "$dest" --no-progress --exclude "*.html"
+        echo "::endgroup::"
+
+        # `cp`, not `sync`: pages are always rewritten, even when a re-run of an
+        # older build has older mtimes than what is already in the bucket.
+        echo "::group::2. HTML"
+        r2 s3 cp "$src/" "$dest" --recursive --no-progress --exclude "*" --include "*.html"
+        echo "::endgroup::"
+
+        # Project metadata comes from main, so republishing an old tag never brings back an old
+        # title or description. A project's very first publish seeds it from whatever version it is.
+        echo "::group::3. Project metadata"
+        if [ ! -f "$src/_project.json" ]; then
+          echo "::warning::build has no _project.json"
+        elif [ "$VERSION" == main ] || ! r2 s3api head-object --bucket "$BUCKET" --key "$PROJECT/_project.json" > /dev/null 2>&1; then
+          r2 s3 cp "$src/_project.json" "s3://$BUCKET/$PROJECT/_project.json" --no-progress
+        else
+          echo "Keeping the project metadata published from main."
+        fi
+        echo "::endgroup::"
+
+        echo "::group::4. Version marker"
+        : > "$RUNNER_TEMP/marker"
+        r2 s3 cp "$RUNNER_TEMP/marker" "s3://$BUCKET/$PROJECT/_versions/$VERSION" --no-progress \
+          --metadata "commit=$COMMIT,built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        echo "::endgroup::"
+
+        # Old hashed chunks under _app/immutable/ are kept: readers who still have a page of the
+        # previous build open load them on their next client-side navigation.
+        echo "::group::5. Remove stale objects under $PROJECT/$VERSION/"
+        r2 s3 sync "$src/" "$dest" --no-progress --size-only --delete --exclude "_app/immutable/*"
+        echo "::endgroup::"
+
+        echo "Published $URL" >> "$GITHUB_STEP_SUMMARY"
+
+    # The build ran the PR's code, so its output is treated as untrusted: the project and
+    # version come from the inputs, never from the build, and symlinks are refused.
+    - name: Upload to preview
+      if: steps.ctx.outputs.environment == 'preview'
+      shell: bash
+      env:
+        AWS_ACCESS_KEY_ID: ${{ inputs.r2_access_key_id }}
+        AWS_SECRET_ACCESS_KEY: ${{ inputs.r2_secret_access_key }}
+        ACCOUNT_ID: ${{ inputs.cloudflare_account_id }}
+        AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED
+        AWS_RESPONSE_CHECKSUM_VALIDATION: WHEN_REQUIRED
+        AWS_EC2_METADATA_DISABLED: "true"
+        BUCKET: ${{ steps.ctx.outputs.bucket }}
+        PROJECT: ${{ inputs.project }}
+        VERSION: ${{ steps.ctx.outputs.version }}
+        COMMIT: ${{ steps.ctx.outputs.commit }}
+        SRC_ROOT: ${{ inputs.build_dir }}
+        URL: ${{ steps.ctx.outputs.url }}
+      run: |
+        set -euo pipefail
+        src="$SRC_ROOT/$PROJECT/$VERSION"
+        test -d "$src" && ! test -L "$src" || { echo "::error::$SRC_ROOT has no $PROJECT/$VERSION/"; exit 1; }
+        if [ -n "$(find "$src" -type l -print -quit)" ]; then echo "::error::the build contains symlinks"; exit 1; fi
+        r2() { aws --endpoint-url "https://$ACCOUNT_ID.r2.cloudflarestorage.com" --region auto "$@"; }
+        dest="s3://$BUCKET/$PROJECT/$VERSION/"
+
+        # `cp` (not `sync`) rewrites every object, so each one's age restarts
+        # for the bucket's 30-day lifecycle rule. _project.json is never
+        # uploaded to preview.
+        echo "::group::1. Assets"
+        r2 s3 cp "$src/" "$dest" --recursive --no-progress --no-follow-symlinks \
+          --exclude "*.html" --exclude "_project.json"
+        echo "::endgroup::"
+
+        echo "::group::2. HTML"
+        r2 s3 cp "$src/" "$dest" --recursive --no-progress --no-follow-symlinks \
+          --exclude "*" --include "*.html"
+        echo "::endgroup::"
+
+        echo "::group::3. Version marker"
+        : > "$RUNNER_TEMP/marker"
+        r2 s3 cp "$RUNNER_TEMP/marker" "s3://$BUCKET/$PROJECT/_versions/$VERSION" --no-progress \
+          --metadata "commit=$COMMIT,built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        echo "::endgroup::"
+
+        echo "::group::4. Remove pages deleted since the previous push"
+        r2 s3 sync "$src/" "$dest" --no-progress --no-follow-symlinks --size-only --delete \
+          --exclude "_project.json" --exclude "_app/immutable/*"
+        echo "::endgroup::"
+
+        echo "Published $URL" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Comment on the PR
+      if: steps.ctx.outputs.environment == 'preview'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+        PR_NUMBER: ${{ steps.ctx.outputs.pr_number }}
+        COMMIT: ${{ steps.ctx.outputs.commit }}
+        URL: ${{ steps.ctx.outputs.url }}
+      run: |
+        set -euo pipefail
+        marker="<!-- cerulean-docs-preview -->"
+        body="$marker
+        The docs for this PR are at **$URL** (built from ${COMMIT:0:7}).
+
+        They update on every push, are removed when the PR closes, and expire 30 days after the last update."
+        ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
+          --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"$marker\"))) | .id")
+        id=${ids%%$'\n'*}
+        if [ -n "$id" ]; then
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
+        else
+          gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" -f body="$body" > /dev/null
+        fi

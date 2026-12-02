@@ -1,0 +1,71 @@
+name: Delete PR docs
+description: >-
+  Removes a PR's preview from the cerulean-docs-preview bucket and updates its preview
+  comment. Run it when the PR closes (`pull_request: types: [closed]`). It never checks
+  out or runs code. See docs/source/publishing.md.
+
+inputs:
+  project:
+    required: true
+    description: "Project name."
+  pr_number:
+    default: ""
+    description: "Default: the pull request that triggered the run."
+  r2_access_key_id:
+    required: true
+    description: "R2 API token access key: secrets.DOC_BUILDER_R2_ACCESS_KEY_ID."
+  r2_secret_access_key:
+    required: true
+    description: "Its secret: secrets.DOC_BUILDER_R2_SECRET_ACCESS_KEY."
+  cloudflare_account_id:
+    required: true
+    description: "secrets.CLOUDFLARE_ACCOUNT_ID."
+  github_token:
+    default: ${{ github.token }}
+    description: "Token used to edit the PR comment (needs pull-requests: write)."
+
+runs:
+  using: composite
+  steps:
+    - name: Delete from R2
+      id: delete
+      shell: bash
+      env:
+        AWS_ACCESS_KEY_ID: ${{ inputs.r2_access_key_id }}
+        AWS_SECRET_ACCESS_KEY: ${{ inputs.r2_secret_access_key }}
+        ACCOUNT_ID: ${{ inputs.cloudflare_account_id }}
+        AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED
+        AWS_RESPONSE_CHECKSUM_VALIDATION: WHEN_REQUIRED
+        AWS_EC2_METADATA_DISABLED: "true"
+        BUCKET: cerulean-docs-preview
+        PROJECT: ${{ inputs.project }}
+        PR_NUMBER: ${{ inputs.pr_number || github.event.pull_request.number }}
+      run: |
+        set -euo pipefail
+        [[ "$PROJECT" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || { echo "::error::invalid project '$PROJECT'"; exit 1; }
+        [[ "$PR_NUMBER" =~ ^[1-9][0-9]{0,9}$ ]] || { echo "::error::invalid pr_number '$PR_NUMBER'"; exit 1; }
+        echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
+        r2() { aws --endpoint-url "https://$ACCOUNT_ID.r2.cloudflarestorage.com" --region auto "$@"; }
+
+        # Marker first, so the version disappears from the manifests before its files do.
+        r2 s3 rm "s3://$BUCKET/$PROJECT/_versions/pr_$PR_NUMBER"
+        r2 s3 rm "s3://$BUCKET/$PROJECT/pr_$PR_NUMBER/" --recursive --only-show-errors
+
+    - name: Update the PR comment
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+        PR_NUMBER: ${{ steps.delete.outputs.pr_number }}
+      run: |
+        set -euo pipefail
+        marker="<!-- cerulean-docs-preview -->"
+        ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
+          --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"$marker\"))) | .id")
+        id=${ids%%$'\n'*}
+        if [ -z "$id" ]; then
+          echo "No preview comment to update."
+          exit 0
+        fi
+        body="$marker
+        The docs preview for this PR was removed when the PR closed."
+        gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null

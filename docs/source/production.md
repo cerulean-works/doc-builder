@@ -29,11 +29,11 @@ sequenceDiagram
 Say the `flock` repository pushes the tag `v1.3.0`, with the workflows from [Publishing a project](publishing).
 
 1. **The tag triggers `docs.yml`.** Its `on:` block lists `main` and tags matching `v*`, so nothing else in the repository ever reaches production.
-2. **`build_docs.yml` names the version and builds it.**
+2. **The build action names the version and builds it.**
    - The version comes from the git ref: a tag push builds the version named exactly like the tag, `v1.3.0`.
-   - It checks out doc-builder at the ref the workflow pinned in `uses:`, and `flock` at the commit that was pushed.
-   - It runs `doc-builder build flock … --version v1.3.0 --html` and uploads the folder `flock/v1.3.0/` as an artifact. This job has no secrets.
-3. **`publish_docs.yml` copies the folder into the `cerulean-docs` bucket** under `flock/v1.3.0/`. The last thing it writes is an empty object, `flock/_versions/v1.3.0`. Until that object exists, the version isn't listed anywhere (see [How a publish stays consistent](#publish-order)).
+   - It uses doc-builder at the ref the workflow pinned in `uses:`, and checks out `flock` at the commit that was pushed.
+   - It runs `doc-builder build flock … --version v1.3.0 --html` into the folder `flock/v1.3.0/`. This step has no secrets.
+3. **The publish action, in the same job, copies the folder into the `cerulean-docs` bucket** under `flock/v1.3.0/`. The last thing it writes is an empty object, `flock/_versions/v1.3.0`. Until that object exists, the version isn't listed anywhere (see [How a publish stays consistent](#publish-order)).
 4. **Within a minute or two, readers see it.**
    - The version menu in the header lists `v1.3.0`.
    - If `v1.3.0` is now the highest stable tag, `docs.cerulean.works/flock` opens it.
@@ -68,7 +68,7 @@ There is no registry: publishing a project for the first time is what creates it
 
 ## How versions are identified
 
-**The name** of a version is decided by `build_docs.yml` from the event that started the workflow:
+**The name** of a version is decided by the build action from the event that started the workflow:
 
 | Event | Version | Example |
 |---|---|---|
@@ -149,7 +149,7 @@ Things that are **not** in the bucket:
 
 ## How a publish stays consistent[[publish-order]]
 
-`publish_docs.yml` uploads a build in a fixed order. At every step, readers see either the old version or the new one, never a page that refers to a missing file.
+The publish action uploads a build in a fixed order. At every step, readers see either the old version or the new one, never a page that refers to a missing file.
 
 | Step | What | Why this order |
 |---|---|---|
@@ -161,7 +161,7 @@ Things that are **not** in the bucket:
 
 Step 5 keeps old files under `_app/immutable/`. A reader who opened a page before the publish may still load scripts from the previous build when they click a link. These old files are small and are never deleted automatically.
 
-Two publishes never run at once for the same project and version. A second run waits for the first one, and the [caller's `concurrency` block](publishing#releases-and-main) keeps pushes in order. Publishing the same version again, by re-running its workflow, simply replaces it.
+Two publishes never run at once for the same project and version: the [caller's `concurrency` block](publishing#build-and-publish) makes a second run wait for the first one and keeps pushes in order. Publishing the same version again, by re-running its workflow, simply replaces it.
 
 ## How a request is served
 
@@ -195,7 +195,7 @@ PR previews use the same build, layout and Worker code. Only these things differ
 | `_project.json` | published | never published; projects show their name |
 | Removal | by hand | when the PR closes, or 30 days after its last push |
 | Search engines | indexed | `noindex` |
-| Trust | built from pushed commits | built from PR code, checked before upload |
+| Trust | built from pushed commits | built from PR code; only PRs from the repository's own branches publish |
 
 [How previews stay safe](publishing#how-previews-stay-safe) explains the checks.
 

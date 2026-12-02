@@ -12,4 +12,5 @@ __pycache__/
 
 # Build
 build
+!actions/build/
 dist
