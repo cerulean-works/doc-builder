@@ -1,4 +1,4 @@
-# doc-builder
+<p align="center"><img src=".github/assets/banner.png" alt="Docs" width="100%"></p>
 
 `doc-builder` builds the documentation sites for [cerulean-works](https://github.com/cerulean-works) projects. It turns a project's Markdown pages and Python docstrings into a static site with two sections, **Guide** and **Reference**, for each project and version. The sites are stored in Cloudflare R2 and served by a Cloudflare Worker:
 
