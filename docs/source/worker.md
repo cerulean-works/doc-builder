@@ -30,7 +30,7 @@ Two kinds of missing page are handled differently:
 
 `/<p>` and `latest` resolve to the highest stable tag, compared as version numbers (`v1.10.0` > `v1.9.2`):
 - Tags with a prerelease suffix (`-rc.1`, `rc1`, `a1`, `b2`, `.dev0`) are listed but never chosen.
-- Without a stable tag, the default is `main`.
+- Without a stable tag, the default is the `release` channel if the project publishes one, else `main`.
 - On the preview domain, which has no `main`, it is the newest PR.
 
 ## Manifests

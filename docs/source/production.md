@@ -91,9 +91,10 @@ The version menu and `/<project>/_versions.json` list exactly the versions that 
 
 | Kind | Example | Listed | Can be the default |
 |---|---|---|---|
-| `main` | `main` | first | only if there is no stable tag |
+| `main` | `main` | first | only if there is no stable tag and no `release` channel |
 | Stable tag | `v1.10.0`, `1.2` | after `main`, highest first | yes: the highest one |
 | Prerelease tag | `v2.0.0-rc.1`, `v2.0.0rc1`, `v1.4.0b2`, `v1.4.0.dev0` | among the tags, below the matching release | never |
+| Release channel | `release` | after the tags, with the other names | only if there is no stable tag |
 | Other name | `next`, `release-candidate` | after the tags | never |
 | Pull request | `pr_42` | last, newest first | only on the preview domain, which has no `main` |
 

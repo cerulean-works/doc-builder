@@ -70,6 +70,14 @@ export async function seed(bucket: R2Bucket): Promise<void> {
 	await putBuild(bucket, "prerel", "v1.0.0-beta.1");
 	await putBuild(bucket, "prerel", "v2.0.0rc1");
 
+	// Only prereleases plus a release channel: the default is release.
+	// Markers only: picking the default and redirecting never read the pages.
+	for (const version of ["main", "release", "v0.1.0a1"]) {
+		await bucket.put(`relchan/_versions/${version}`, "", {
+			customMetadata: { commit: `${version}-sha`, built_at: "2026-10-01T00:00:00Z" },
+		});
+	}
+
 	// No tags at all.
 	await putBuild(bucket, "onlymain", "main", { with404: false });
 

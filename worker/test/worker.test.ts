@@ -93,6 +93,14 @@ describe("default version", () => {
 		expect(location(await call("/prerel/"))).toBe("/prerel/main/guide/");
 	});
 
+	it("is the release channel when there is no stable tag", async () => {
+		expect(location(await call("/relchan/"))).toBe("/relchan/release/guide/");
+		expect(location(await call("/relchan/latest/reference/"))).toBe("/relchan/release/reference/");
+		expect(location(await call("/relchan/guide/x/"))).toBe("/relchan/release/guide/x/");
+		const body = (await (await call("/relchan/_versions.json")).json()) as { default: string };
+		expect(body.default).toBe("release");
+	});
+
 	it("is main when there are no tags", async () => {
 		expect(location(await call("/onlymain/"))).toBe("/onlymain/main/guide/");
 		expect(location(await call("/onlymain/latest/reference/"))).toBe("/onlymain/main/reference/");
@@ -288,7 +296,7 @@ describe("manifests (C2)", () => {
 		const res = await call("/_projects.json");
 		expect(res.status).toBe(200);
 		const projects = (await res.json()) as Record<string, unknown>[];
-		expect(projects.map((p) => p.name)).toEqual(["evil", "multi", "onlymain", "prerel", "sample"]);
+		expect(projects.map((p) => p.name)).toEqual(["evil", "multi", "onlymain", "prerel", "relchan", "sample"]);
 		expect(projects.find((p) => p.name === "sample")).toEqual({
 			name: "sample",
 			title: SAMPLE_PROJECT_JSON.title,

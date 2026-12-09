@@ -97,11 +97,17 @@ export function compareVersions(a: string, b: string): number {
 	return a < b ? 1 : a > b ? -1 : 0;
 }
 
+/** The channel that tracks what the Release deployment runs. */
+export const RELEASE_CHANNEL = "release";
+
 /**
- * The highest non-prerelease semver tag, else `main`.
+ * The highest non-prerelease semver tag, else the `release` channel, else `main`.
+ *
+ * Projects that ship only prereleases have no stable tag, and their `main`
+ * describes unreleased behaviour, so `release` is preferred over `main`.
  *
  * Contract C1 says "`main` if there are no tags". On the preview bucket there
- * is usually no `main` at all, so when `main` is absent too we fall back to the
+ * is usually no `main` at all, so when `release` and `main` are both absent we fall back to the
  * first version in manifest order (the newest PR) rather than pointing at a
  * version that 404s.
  */
@@ -113,6 +119,7 @@ export function pickDefault(versions: string[]): string | null {
 		if (!best || compareTags(parsed, best.parsed) > 0) best = { tag: v, parsed };
 	}
 	if (best) return best.tag;
+	if (versions.includes(RELEASE_CHANNEL)) return RELEASE_CHANNEL;
 	if (versions.includes("main")) return "main";
 	return [...versions].sort(compareVersions)[0] ?? null;
 }

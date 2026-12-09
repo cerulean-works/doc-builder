@@ -84,7 +84,7 @@ The publish action picks the destination from the event: production for pushes, 
 
 To rebuild a version without pushing, for example to pick up a doc-builder fix, run the **Docs** workflow from the Actions tab: on `main`, or on a tag to rebuild that tag.
 
-Tags become versions as they are named (`v1.2.0` → `/flock/v1.2.0/`). Once a project has a stable tag, the highest one becomes the default version that `/flock` opens. Prereleases such as `v2.0.0rc1` are listed but never become the default.
+Tags become versions as they are named (`v1.2.0` → `/flock/v1.2.0/`). Once a project has a stable tag, the highest one becomes the default version that `/flock` opens. Prereleases such as `v2.0.0rc1` are listed but never become the default. Until then, `/flock` opens the `release` channel if the project publishes one, else `main`.
 
 > [!TIP]
 > Pin `@main`, or a commit SHA for reproducible builds. Pin the same ref on every action. The ref you pin also selects the doc-builder code and UI that build your docs.

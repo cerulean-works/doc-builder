@@ -39,7 +39,7 @@ The repo has three parts, and the contracts below define how they fit together:
   - `/<p>/<v>/` goes to `/<p>/<v>/guide/`.
   - `/<p>/<section>/<rest>`, a path with no version, goes to `/<p>/<default>/<section>/<rest>`.
   - `/<p>/latest/<rest>` goes to `/<p>/<default>/<rest>`. This must always redirect, never serve in place, because client-side routing only works within the build's base path.
-- **Default version.** The default is the highest semver tag that isn't a prerelease, or `main` if there are no tags.
+- **Default version.** The default is the highest semver tag that isn't a prerelease. Without one, it is `release` if that channel exists, else `main`.
 - **`/`** is a landing page that lists the projects. The Worker renders it.
 
 ## C2. R2 layout

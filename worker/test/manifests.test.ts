@@ -113,6 +113,30 @@ describe("version ordering", () => {
 		expect(pickDefault(["pr_2", "pr_10"])).toBe("pr_10");
 	});
 
+	it("prefers the release channel over main when there is no stable tag", () => {
+		// A stable tag beats release.
+		expect(pickDefault(["main", "release", "v1.0.0"])).toBe("v1.0.0");
+		expect(pickDefault(["release", "v0.1.0", "v0.2.0a1"])).toBe("v0.1.0");
+		// release beats main.
+		expect(pickDefault(["main", "release"])).toBe("release");
+		expect(pickDefault(["release", "main"])).toBe("release");
+		// Only prereleases plus release plus main.
+		expect(pickDefault(["main", "release", "v0.1.0a1", "v0.1.0a2", "v1.0.0-rc.1"])).toBe("release");
+		// release without main, e.g. alongside PR builds.
+		expect(pickDefault(["pr_3", "release"])).toBe("release");
+		// No release channel: unchanged.
+		expect(pickDefault(["main", "v0.1.0a1"])).toBe("main");
+		expect(pickDefault(["main", "nightly", "release-candidate"])).toBe("main");
+		expect(pickDefault(["pr_2", "pr_10"])).toBe("pr_10");
+	});
+
+	it("reports the release channel as the manifest default", async () => {
+		const { bucket } = pagingBucket(["rel/_versions/main", "rel/_versions/release", "rel/_versions/v0.1.0a1"]);
+		const manifest = await buildVersionsManifest(bucket, "rel");
+		expect(manifest!.default).toBe("release");
+		expect(manifest!.versions.map((v) => v.version)).toEqual(["main", "v0.1.0a1", "release"]);
+	});
+
 	it("sorts main, tags (desc), other names, then PRs (desc)", () => {
 		const sorted = ["pr_2", "v1.0.0", "nightly", "v1.0.0-rc.2", "main", "v1.0.0-rc.10", "pr_10", "v0.9.0"].sort(compareVersions);
 		expect(sorted).toEqual(["main", "v1.0.0", "v1.0.0-rc.10", "v1.0.0-rc.2", "v0.9.0", "nightly", "pr_10", "pr_2"]);
