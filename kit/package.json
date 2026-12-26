@@ -14,7 +14,8 @@
 		"lint": "prettier --check --plugin prettier-plugin-svelte .",
 		"eslint": "eslint .",
 		"format": "prettier --write --plugin prettier-plugin-svelte .",
-		"test:metadata": "node --test preprocessors/social-metadata.test.js"
+		"test:metadata": "node --test preprocessors/social-metadata.test.js",
+		"test:colors": "node --test src/lib/cssColor.test.js"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

@@ -47,6 +47,10 @@ jobs:
         run: pnpm run test:metadata
         working-directory: kit
 
+      - name: Testing color conversion
+        run: pnpm run test:colors
+        working-directory: kit
+
       - name: Checking type errors
         run: pnpm run check
         working-directory: kit
