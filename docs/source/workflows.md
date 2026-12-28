@@ -15,6 +15,7 @@ Builds one version with `doc-builder build --html` into `build_dir/<project>/<ve
 | `package_path` | `<repo name>` | What to `pip install`, extras allowed (`flock[docs]`). |
 | `python_version` | `3.14` | Python for the build. |
 | `not_python_module` | `false` | Skip installing the package and autodoc. |
+| `no_deps` | `false` | Install the package with `--no-deps` (pair with `mock_deps` and `pre_command` to skip heavy runtime dependencies). |
 | `mock_deps` | empty | Modules to mock during autodoc. |
 | `version_tag_suffix` | `src/` | Path after the commit in source links (`…/blob/<sha>/src/…`). Set it to `""` when the package sits at the repository root. |
 | `pre_command` | empty | Shell command run in the build environment before building. |

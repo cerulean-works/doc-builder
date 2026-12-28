@@ -26,6 +26,9 @@ inputs:
   not_python_module:
     default: "false"
     description: "Docs only: skip installing the package and autodoc."
+  no_deps:
+    default: "false"
+    description: "Install the package with --no-deps (pair with mock_deps and pre_command to skip heavy runtime dependencies)."
   mock_deps:
     default: ""
     description: "Comma-separated modules to mock during autodoc (doc-builder --mock_deps)."
@@ -152,6 +155,13 @@ runs:
     - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884  # v10.3.0
       with:
         version: "0.13.1"
+        enable-cache: true
+        prune-cache: true
+        cache-dependency-glob: |
+          _doc-builder/pyproject.toml
+          _doc-builder/uv.lock
+          ${{ steps.ctx.outputs.dir }}/pyproject.toml
+          ${{ steps.ctx.outputs.dir }}/uv.lock
 
     - name: Install doc-builder and the package
       shell: bash
@@ -159,6 +169,7 @@ runs:
         UV_HTTP_TIMEOUT: "900" # max 15min to install deps (shouldn't take more than 5min)
         PYTHON_VERSION: ${{ inputs.python_version }}
         NOT_PYTHON_MODULE: ${{ inputs.not_python_module }}
+        NO_DEPS: ${{ inputs.no_deps }}
         PACKAGE: ${{ steps.ctx.outputs.package }}
       run: |
         set -euo pipefail
@@ -169,6 +180,8 @@ runs:
         uv pip install -e ./_doc-builder
         if [ "$NOT_PYTHON_MODULE" == true ]; then
           echo "Not a Python module; skipping package install."
+        elif [ "$NO_DEPS" == true ]; then
+          uv pip install --no-deps "./$PACKAGE"
         else
           uv pip install "./$PACKAGE"
         fi
