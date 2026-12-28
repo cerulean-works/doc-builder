@@ -36,6 +36,10 @@ on:
         type: boolean
         default: false
         description: "Docs only: skip installing the package and autodoc."
+      no_deps:
+        type: boolean
+        default: false
+        description: "Install the package with --no-deps (pair with mock_deps and pre_command to skip heavy runtime dependencies)."
       mock_deps:
         type: string
         default: ""
@@ -89,6 +93,7 @@ jobs:
           package_path: ${{ inputs.package_path }}
           python_version: ${{ inputs.python_version }}
           not_python_module: ${{ inputs.not_python_module }}
+          no_deps: ${{ inputs.no_deps }}
           mock_deps: ${{ inputs.mock_deps }}
           version_tag_suffix: ${{ inputs.version_tag_suffix }}
           pre_command: ${{ inputs.pre_command }}
